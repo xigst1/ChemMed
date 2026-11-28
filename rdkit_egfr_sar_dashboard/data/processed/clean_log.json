@@ -1,0 +1,61 @@
+{
+  "funnel": [
+    {
+      "step": "raw",
+      "rows": 24925,
+      "removed": 0
+    },
+    {
+      "step": "has structure",
+      "rows": 24878,
+      "removed": 47
+    },
+    {
+      "step": "exact values (=)",
+      "rows": 18437,
+      "removed": 6441
+    },
+    {
+      "step": "units nM",
+      "rows": 18364,
+      "removed": 73
+    },
+    {
+      "step": "numeric and > 0",
+      "rows": 18363,
+      "removed": 1
+    },
+    {
+      "step": "no curator flag",
+      "rows": 18106,
+      "removed": 257
+    },
+    {
+      "step": "not a potential duplicate",
+      "rows": 16084,
+      "removed": 2022
+    },
+    {
+      "step": "pIC50 in 3\u201312",
+      "rows": 16084,
+      "removed": 0
+    },
+    {
+      "step": "wild type only",
+      "rows": 12271,
+      "removed": 3813
+    }
+  ],
+  "n_activities_clean": 16084,
+  "n_wt_compounds": 9197,
+  "decisions": [
+    "exact '=' only",
+    "nM only",
+    "drop data_validity_comment",
+    "drop potential_duplicate",
+    "pIC50 in 3-12",
+    "RDKit standardize: cleanup, largest fragment, uncharge",
+    "WT only for compound table",
+    "median pIC50 per standardized SMILES; noisy if range > 1"
+  ]
+}

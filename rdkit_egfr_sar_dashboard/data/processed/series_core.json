@@ -1,0 +1,15 @@
+{
+  "core_smiles": "c1ccc(Nc2ncnc3ccccc23)cc1",
+  "core_name": "4-anilinoquinazoline",
+  "mcs_smarts": "[#6]1:&@[#6]:&@[#6]:&@[#6]:&@[#6](:&@[#6]:&@1)-&!@[#7]-&!@[#6]1:&@[#7]:&@[#6]:&@[#7]:&@[#6]2:&@[#6]:&@1:&@[#6]:&@[#6]:&@[#6]:&@[#6]:&@2",
+  "source_document": "CHEMBL1129291",
+  "assay_chembl_id": [
+    "CHEMBL680017"
+  ],
+  "n_compounds": 51,
+  "pIC50_range": [
+    4.92,
+    10.6
+  ],
+  "selection": "substructure match on core, restricted to one document (single assay)"
+}
