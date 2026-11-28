@@ -208,23 +208,23 @@ with tab_sar:
     stat = g3.selectbox("Cell value", ["best pIC50", "worst pIC50", "compound count",
                                        "spread (max - min)"])
 
-    # A grid is 2 dimensions and the SAR has len(R_COLS). Every cell averages over the rest,
+    # A grid is 2 dimensions and the SAR has len(R_COLS). Every cell collapses the rest,
     # so let the user condition on a third position instead of marginalising it away.
     others = [c for c in R_COLS if c not in (row_pos, col_pos)]
     c1_, c2_ = st.columns([1, 2])
-    third = c1_.selectbox("Third position", ["(average over all)"] + others,
+    third = c1_.selectbox("Third position", ["(all values)"] + others,
                           format_func=lambda c: c if c.startswith("(") else label(c))
 
     grid_view = view
-    if third != "(average over all)":
+    if third != "(all values)":
         values = sorted(view[third + "_name"].unique())
         chosen_value = c2_.radio(f"{third} =", values, horizontal=True)
         grid_view = view[view[third + "_name"] == chosen_value]
         c2_.caption(f"{len(grid_view)} of {len(view)} compounds have {third} = {chosen_value}.")
     else:
         c2_.caption(
-            f"Cells average over {', '.join(others)}. Within-cell spread can reach several log "
-            "units — condition on a third position to see what the averaging hides."
+            f"Each cell collapses {', '.join(others)} into one number. Within-cell spread can reach "
+            "several log units — condition on a third position to see what that hides."
         )
 
     if not len(grid_view):
