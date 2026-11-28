@@ -1,0 +1,11 @@
+{
+  "fetched_on": "2026-11-20",
+  "target": "CHEMBL203",
+  "chembl_release": "ChEMBL_37",
+  "rows": 24925,
+  "total_reported": 24925,
+  "filters": {
+    "standard_type": "IC50",
+    "assay_type": "B"
+  }
+}

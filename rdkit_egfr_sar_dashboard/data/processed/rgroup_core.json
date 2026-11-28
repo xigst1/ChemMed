@@ -1,0 +1,65 @@
+{
+  "labeled_core": "[*:3]c1cccc(Nc2ncnc3cc([*:2])c([*:1])cc23)c1",
+  "core_name": "4-anilinoquinazoline",
+  "r_columns": [
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6",
+    "R8",
+    "R9"
+  ],
+  "grid_columns": [
+    "R1",
+    "R2",
+    "R3"
+  ],
+  "minor_columns": [
+    "R4",
+    "R5",
+    "R6",
+    "R8",
+    "R9"
+  ],
+  "position_labels": {
+    "R1": "quinazoline-7",
+    "R2": "quinazoline-6",
+    "R3": "aniline-meta",
+    "R4": "quinazoline-5",
+    "R5": "quinazoline-2",
+    "R6": "the aniline NH",
+    "R8": "aniline-para",
+    "R9": "aniline-other"
+  },
+  "substituent_names": {
+    "H": "H",
+    "CO": "OMe",
+    "CCO": "OEt",
+    "CCCO": "OPr",
+    "CCCCO": "OBu",
+    "N": "NH2",
+    "CN": "NHMe",
+    "CN(C)": "NMe2",
+    "O=[N+]([O-])": "NO2",
+    "CC(=O)N": "NHAc",
+    "O": "OH",
+    "FC(F)(F)": "CF3",
+    "COC(=O)N": "NHCO2Me",
+    "Cl": "Cl",
+    "Br": "Br",
+    "F": "F",
+    "I": "I",
+    "C": "Me",
+    "CCN": "NHEt",
+    "C(O)O[*:2]": "OCH2O-fused",
+    "C(O[*:1])O": "OCH2O-fused"
+  },
+  "decomposition": "RGroupDecompose, onlyMatchAtRGroups=False; kept positions with >2 distinct values, plus minor positions whose compounds deviate >=1 log unit from their look-alikes",
+  "dropped_columns": [
+    "R7"
+  ],
+  "n_compounds": 51,
+  "source_document": "CHEMBL1129291"
+}

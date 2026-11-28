@@ -1,0 +1,11 @@
+rdkit==2026.3.6   # 2026.9.2 has a Murcko scaffold bug ("bad any cast")
+pandas
+pyarrow
+chembl_webresource_client
+plotly
+mols2grid
+streamlit
+jupyter
+ipykernel
+matplotlib
+statsmodels
