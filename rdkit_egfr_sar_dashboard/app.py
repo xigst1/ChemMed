@@ -15,8 +15,10 @@ Inputs (all from data/processed/):
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 from rdkit import Chem
 from rdkit.Chem import Draw, DataStructs
@@ -437,6 +439,39 @@ with tab_detail:
                 "series 'aniline' flags the NH that binds the kinase hinge, i.e. the reason the "
                 "compound works at all."
             )
+
+    st.divider()
+    st.subheader("Modeled dose-response curves")
+    st.caption(
+        "**Modeled, not measured.** ChEMBL stores one fitted IC50 per compound, not the raw "
+        "concentration points, so these curves are drawn from pIC50 assuming a Hill slope of 1 "
+        "and 0–100% inhibition. Use them to read potency gaps (1 log unit = 10-fold shift), "
+        "not curve shape."
+    )
+    default_ids = [pick] + [i for i in view["molecule_chembl_id"] if i != pick][:2]
+    curve_ids = st.multiselect("Compounds to plot", list(view["molecule_chembl_id"]),
+                               default=default_ids, max_selections=8)
+
+    if curve_ids:
+        log_c = np.linspace(-11, -3, 200)
+        palette = px.colors.qualitative.Plotly
+        dr = go.Figure()
+        for k, cid in enumerate(curve_ids):
+            p = float(sar.loc[sar["molecule_chembl_id"] == cid, "pIC50"].iloc[0])
+            ic50_nm = 10 ** (9 - p)
+            inhibition = 100 / (1 + 10 ** (-p - log_c))
+            dr.add_trace(go.Scatter(
+                x=log_c, y=inhibition, mode="lines", line=dict(width=3, color=palette[k % len(palette)]),
+                name=f"{cid} · IC50 {ic50_nm:.3g} nM",
+                hovertemplate="log[C] %{x:.2f}<br>%{y:.1f}% inhibition<extra>" + cid + "</extra>",
+            ))
+        dr.add_hline(y=50, line_dash="dash", line_color="grey")
+        dr.update_layout(
+            xaxis_title="Log10 concentration (M)", yaxis_title="Inhibition (%)",
+            yaxis_range=[-5, 105], height=420, margin=dict(l=0, r=0, t=10, b=0),
+            legend=dict(x=0.99, y=0.02, xanchor="right", yanchor="bottom"),
+        )
+        st.plotly_chart(dr, width="stretch")
 
     st.divider()
     st.subheader("Nearest neighbours in the series")
