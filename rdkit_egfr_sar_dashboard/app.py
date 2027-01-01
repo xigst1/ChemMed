@@ -15,8 +15,10 @@ Inputs (all from data/processed/):
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 from rdkit import Chem
 from rdkit.Chem import Draw, DataStructs
@@ -45,6 +47,19 @@ def fingerprints(smiles_list):
     return [gen.GetFingerprint(Chem.MolFromSmiles(s)) for s in smiles_list]
 
 
+@st.cache_data
+def novelty(smiles_list):
+    """1 - mean Tanimoto to every other compound: how structurally distinct a molecule is
+    within the series. A high score means it sits away from its neighbours (notebook R3)."""
+    fps = fingerprints(smiles_list)
+    out = []
+    for i, fp in enumerate(fps):
+        sims = DataStructs.BulkTanimotoSimilarity(fp, fps)
+        sims.pop(i)
+        out.append(1 - sum(sims) / len(sims) if sims else 0.0)
+    return out
+
+
 try:
     sar, mmp, meta = load()
 except FileNotFoundError as e:
@@ -70,6 +85,8 @@ def pretty(value):
 for c in R_COLS:
     sar[c + "_name"] = sar[c].map(pretty)
 NAME_COLS = [c + "_name" for c in R_COLS]
+
+sar["novelty"] = novelty(tuple(sar["std_smiles"]))
 
 
 def label(c):
@@ -437,6 +454,153 @@ with tab_detail:
                 "series 'aniline' flags the NH that binds the kinase hinge, i.e. the reason the "
                 "compound works at all."
             )
+
+    st.divider()
+    st.subheader("Modeled dose-response curves")
+    st.caption(
+        "**Modeled, not measured.** ChEMBL stores one fitted IC50 per compound, not the raw "
+        "concentration points, so these curves are drawn from pIC50 assuming a Hill slope of 1 "
+        "and 0–100% inhibition. Use them to read potency gaps (1 log unit = 10-fold shift), "
+        "not curve shape."
+    )
+    default_ids = [pick] + [i for i in view["molecule_chembl_id"] if i != pick][:2]
+    curve_ids = st.multiselect("Compounds to plot", list(view["molecule_chembl_id"]),
+                               default=default_ids, max_selections=8)
+
+    if curve_ids:
+        log_c = np.linspace(-11, -3, 200)
+        palette = px.colors.qualitative.Plotly
+        dr = go.Figure()
+        for k, cid in enumerate(curve_ids):
+            p = float(sar.loc[sar["molecule_chembl_id"] == cid, "pIC50"].iloc[0])
+            ic50_nm = 10 ** (9 - p)
+            inhibition = 100 / (1 + 10 ** (-p - log_c))
+            dr.add_trace(go.Scatter(
+                x=log_c, y=inhibition, mode="lines", line=dict(width=3, color=palette[k % len(palette)]),
+                name=f"{cid} · IC50 {ic50_nm:.3g} nM",
+                hovertemplate="log[C] %{x:.2f}<br>%{y:.1f}% inhibition<extra>" + cid + "</extra>",
+            ))
+        dr.add_hline(y=50, line_dash="dash", line_color="grey")
+        dr.update_layout(
+            xaxis_title="Log10 concentration (M)", yaxis_title="Inhibition (%)",
+            yaxis_range=[-5, 105], height=420, margin=dict(l=0, r=0, t=10, b=0),
+            legend=dict(x=0.99, y=0.02, xanchor="right", yanchor="bottom"),
+        )
+        st.plotly_chart(dr, width="stretch")
+
+    st.divider()
+    st.subheader("Compound profile")
+    st.caption(
+        "Six axes chosen so the spokes carry separate information: the worst correlation between "
+        "any two is 0.53. Outward is the more favourable direction on every axis. "
+        "Ranks are taken across the compounds left by the sidebar filters, so 1.00 means best "
+        "**in the current view**, not good in absolute terms."
+    )
+
+    # Axes deliberately exclude LE, LipE and QED. LE and LipE are arithmetic recombinations of
+    # pIC50 (r = 0.86 and 0.89 in this series), and QED is a composite of TPSA and MW (r = 0.67
+    # with TPSA). Putting them on their own spokes draws one fact three times, which makes a
+    # potent compound look like it wins on three independent fronts. (sign: 1 = higher is better)
+    RADAR_AXES = [
+        ("Potency", "pIC50", 1),
+        ("Leanness", "heavy_atoms", -1),
+        ("Polarity control", "TPSA", -1),
+        ("Donor economy", "HBD", -1),
+        ("Novelty", "novelty", 1),
+    ]
+    AXIS_ORDER = ["Potency", "Leanness", "Polarity control", "Donor economy", "Evidence", "Novelty"]
+
+    radar = view.copy()
+    for axis_name, col, sign in RADAR_AXES:
+        radar[axis_name] = (sign * radar[col]).rank(pct=True)
+    # Evidence is an absolute log scale, not a percentile. Most compounds in this series carry a
+    # single measurement; ranking would tie that whole block mid-axis and read as middling
+    # confidence for numbers nobody has reproduced. log10(1) = 0 says what is actually true.
+    radar["Evidence"] = (
+        np.log10(radar["n_measurements"]) / np.log10(max(sar["n_measurements"].max(), 2))
+    )
+
+    radar_others = [i for i in radar["molecule_chembl_id"] if i != pick]
+    radar_ids = st.multiselect("Compounds to compare", list(radar["molecule_chembl_id"]),
+                               default=[pick] + radar_others[:2], max_selections=5,
+                               key="radar_pick")
+
+    if len(view) < 3:
+        st.info("Percentile ranks need a few compounds to mean anything. Widen the sidebar filters.")
+    elif radar_ids:
+        palette = px.colors.qualitative.Plotly
+
+        def translucent(hex_colour, alpha=0.13):
+            """'#636EFA' -> 'rgba(99, 110, 250, 0.13)' so overlapping webs stay readable."""
+            h = hex_colour.lstrip("#")
+            r_, g_, b_ = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+            return f"rgba({r_}, {g_}, {b_}, {alpha})"
+
+        rfig = go.Figure()
+        for k, cid in enumerate(radar_ids):
+            r = radar[radar["molecule_chembl_id"] == cid].iloc[0]
+            values = [float(r[a]) for a in AXIS_ORDER]
+            colour = palette[k % len(palette)]
+            rfig.add_trace(go.Scatterpolar(
+                r=values + values[:1], theta=AXIS_ORDER + AXIS_ORDER[:1],
+                fill="toself", name=cid, line=dict(color=colour, width=2),
+                fillcolor=translucent(colour), marker=dict(size=7),
+                hovertemplate="%{theta}: %{r:.2f}<extra>" + cid + "</extra>",
+            ))
+        rfig.update_layout(
+            polar=dict(radialaxis=dict(range=[0, 1], tickvals=[0.25, 0.5, 0.75, 1.0], tickfont_size=10)),
+            height=460, margin=dict(l=60, r=60, t=30, b=30),
+            legend=dict(orientation="h", yanchor="bottom", y=-0.12),
+        )
+        st.plotly_chart(rfig, width="stretch")
+
+        st.dataframe(
+            radar[radar["molecule_chembl_id"].isin(radar_ids)][
+                ["molecule_chembl_id", "pIC50", "n_measurements", "heavy_atoms", "TPSA", "HBD"]
+                + AXIS_ORDER
+            ],
+            hide_index=True, width="stretch",
+            column_config={
+                "molecule_chembl_id": st.column_config.TextColumn("ChEMBL ID"),
+                "pIC50": st.column_config.NumberColumn(format="%.2f"),
+                "n_measurements": st.column_config.NumberColumn("n"),
+                "heavy_atoms": st.column_config.NumberColumn("Heavy"),
+                "TPSA": st.column_config.NumberColumn(format="%.1f"),
+                **{a: st.column_config.NumberColumn(a, format="%.2f") for a in AXIS_ORDER},
+            },
+        )
+
+    with st.expander("What each axis means, and what is not on the chart"):
+        st.markdown(
+            """
+| Axis | Built from | Source |
+|---|---|---|
+| **Potency** | pIC50, percentile rank | Measured — ChEMBL |
+| **Leanness** | heavy atoms, inverted | RDKit |
+| **Polarity control** | TPSA, inverted | RDKit |
+| **Donor economy** | HBD, inverted | RDKit |
+| **Evidence** | log10(measurements) / log10(max) | Measured — ChEMBL |
+| **Novelty** | 1 − mean Tanimoto to the rest of the series | RDKit ECFP4 |
+
+**Evidence** turns `n_measurements` into a spoke, so a potency nobody has reproduced is visible in
+the shape rather than buried in a caption. A compound with one measurement sits at 0.00.
+
+**Novelty** reuses the Morgan fingerprints computed for the neighbour table below. A compound far
+from everything else in the series scores high — interesting for SAR, and a reason to treat its
+potency as less predictable.
+
+**Not on the chart, on purpose.** LE and LipE are pIC50 divided by heavy atoms and pIC50 minus
+logP, so they correlate with potency at 0.86 and 0.89 here; three adjacent spokes would redraw one
+fact three times. QED is a composite of TPSA and MW (r = 0.67 with TPSA). logP and rotatable bonds
+both sit at r ≥ 0.75 with heavy atoms, so Leanness already covers them. Aromatic rings is 3 for
+every compound in the series.
+
+**Selectivity, safety and metabolic stability are absent because the data does not exist here.**
+Notebook 01 fetches a single target (EGFR, CHEMBL203), so there is nothing to compute selectivity
+against; there are no tox or stability assays in the download. The `variant` column covers EGFR
+resistance mutants, which is a different question from off-target selectivity.
+"""
+        )
 
     st.divider()
     st.subheader("Nearest neighbours in the series")
