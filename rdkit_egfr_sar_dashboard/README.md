@@ -99,6 +99,8 @@ The decisions that shaped the result, and what each one cost:
 | **Never aggregate over distinct molecules** | A pivot cell holding several compounds holds different molecules, not replicates. The R2×R3 mean pools 30 of 51 compounds, and its worst cell averages molecules 4.27 log units apart | 3-D structure must be shown by faceting or conditioning, which is harder to read than one flat grid |
 | Show structural alerts with their reason, never as a filter | The Brenk filter flags "aniline" on ten compounds — but the aniline NH is the hinge-binding group of the entire chemotype | The user has to read a tooltip instead of trusting a checkbox |
 | App reads parquet only, never the API | An API outage cannot take the tool down (ChEMBL returned 500s during development) | Data is only as fresh as the last notebook run |
+| Radar axes picked by measured independence, not by the familiar profile | The conventional potency/selectivity/safety/stability/permeability/solubility hexagon needs four properties this data does not contain, and the obvious substitutes (LE, LipE, QED) are recombinations of each other | Six axes that are honest but unfamiliar, and no comparison to the profiles chemists are used to reading |
+| Evidence on an absolute scale while every other axis is a percentile | Percentile ranks over a series where 40 of 51 compounds have one measurement would place unconfirmed potencies mid-axis | One axis follows a different rule from the other five, which has to be explained in the UI |
 
 The pruning decision is the one worth dwelling on. Dropping "boring" columns before analysis looked like
 tidying; it silently changed the data. The fix — keep any position whose compounds deviate ≥ 1 log unit
@@ -114,11 +116,26 @@ streamlit run app.py
 Four tabs over the same filtered selection: **Structures** (paged grid, warning marks on
 single-measurement potencies), **SAR table** (typed columns and a configurable R-group grid), **Property
 plots** (pIC50 vs any property with live Pearson r, plus LE and LipE), **Compound detail** (structure,
-all measurements across papers, R-groups, alerts with reasons, Tanimoto nearest neighbours).
+all measurements across papers, R-groups, alerts with reasons, modelled dose-response curves, a
+six-axis profile radar, and Tanimoto nearest neighbours).
 
 The grid offers *best*, *worst*, *count* and *spread* per cell — **deliberately no mean**, for the reason
 in the table above. Every cell holding more than one compound is annotated with its count, and a "show
 every compound" view plots one mark per molecule with nothing aggregated.
+
+**Dose-response curves** compare up to eight compounds on one axis. ChEMBL stores a fitted IC50 per
+measurement and never the underlying concentration points, so these curves are drawn from pIC50 with a
+Hill slope of 1 and a 0–100% range. The midpoint is real; the shape is an assumption, and the chart says
+so.
+
+**The profile radar** carries six axes chosen by correlation rather than convention: potency, leanness
+(heavy atoms), polarity control (TPSA), donor economy (HBD), evidence (measurement count) and structural
+novelty (1 − mean Tanimoto to the series). The worst correlation between any two is 0.53. LE, LipE and
+QED are excluded because they are recombinations of axes already present — LE and LipE correlate with
+pIC50 at 0.86 and 0.89 in this series, so separate spokes would draw one fact three times. Ranks are
+percentiles over the filtered view; **evidence** alone uses an absolute log scale, because 40 of the 51
+compounds carry a single measurement and a percentile would tie that whole block mid-axis, reading as
+middling confidence for numbers nobody has reproduced.
 
 <!-- Screenshot: save as docs/img/app_sar_table.png -->
 ![Dashboard — SAR table tab](docs/img/app_sar_table.png)
@@ -143,6 +160,14 @@ notebook 01 regenerates it.
 - **Thin cells.** Several substituent positions rest on one or two compounds. The numbers are questions for
   a chemist, not findings.
 - **Computed, not measured.** logP, TPSA and QED are predictions from the molecular graph.
+- **Dose-response curves are modelled.** ChEMBL holds no raw concentration points for these compounds.
+  The curves show where each IC50 sits, not how steeply the compound actually responds.
+- **No selectivity, safety or metabolic stability.** Notebook 01 fetches a single target, so there is
+  nothing to compute selectivity against, and the download contains no tox or ADME assays. The `variant`
+  column covers EGFR resistance mutants, which is a different question. Structural alerts are not a
+  safety score, for the reason in the decisions table.
+- **Radar ranks are relative to the current filter.** A value of 1.00 means best among the compounds the
+  sidebar has left on screen, not good in absolute terms.
 - **GitHub does not render Plotly.** Interactive figures in `05_sar_table.ipynb` appear blank in GitHub's
   notebook preview; run the notebook, or see the exported PNGs in `docs/img/`.
 - **Free-Wilson is in-sample.** R² 0.877 is a fit, not a validated prediction, and the model cannot
